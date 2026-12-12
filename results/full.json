@@ -1,0 +1,39 @@
+{
+  "engine": "C++ and Python",
+  "wall_seconds": 14.861,
+  "groups": [
+    {
+      "group": "All",
+      "N": 1348,
+      "Top1": 1321,
+      "Top5": 1348,
+      "Identified": 1234,
+      "Correct": 1231,
+      "Uncertain": 64,
+      "Unknown": 50,
+      "Tied": 22
+    },
+    {
+      "group": "Distinct",
+      "N": 992,
+      "Top1": 972,
+      "Top5": 992,
+      "Identified": 898,
+      "Correct": 897,
+      "Uncertain": 44,
+      "Unknown": 50,
+      "Tied": 16
+    },
+    {
+      "group": "Duplicate",
+      "N": 356,
+      "Top1": 349,
+      "Top5": 356,
+      "Identified": 336,
+      "Correct": 334,
+      "Uncertain": 20,
+      "Unknown": 0,
+      "Tied": 6
+    }
+  ]
+}

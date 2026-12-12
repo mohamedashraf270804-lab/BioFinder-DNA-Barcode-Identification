@@ -1,0 +1,171 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BioFinder · Avian barcodes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Segoe UI",Arial,sans-serif;--bg:#f3f6f1;--ink:#163d35;--paper:white;--line:#d8e3dd;--soft:#e1eee6}
+body.dark{--bg:#102823;--ink:#eef6ed;--paper:#193831;--line:#32554c;--soft:#295044}
+aside{background:#103e34;color:#fff;width:222px;padding:32px 16px;position:fixed;height:100%;overflow:auto}
+.logo{font:bold 29px Georgia;margin:0 12px 42px;color:#dcf3b6}aside button{background:none;text-align:left;width:100%;font-weight:500;color:#d4e5de;margin:3px 0;padding:13px}aside .on,aside button:hover{background:#306354;color:white}
+main{margin-left:222px;padding:30px 4vw;max-width:1500px}h1,h2,h3,p{margin:0 0 12px}h1{font:normal 38px Georgia}h2{font:normal 26px Georgia}h3{font-size:17px}
+button,input,select,textarea{font:inherit;border-radius:8px;border:1px solid var(--line);padding:9px 13px;background:var(--paper);color:inherit;max-width:100%}button{cursor:pointer;background:#17624e;border:none;color:white;font-weight:600;font-size:14px}button:hover{filter:brightness(1.15)}button:disabled{opacity:.5}button.alt{background:var(--soft);color:inherit}
+section,.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:21px;margin:14px 0;min-width:0;overflow:auto}
+.row,.grid,.pair{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.grid,.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));align-items:stretch}.pair{grid-template-columns:1fr 1fr}.gallery{grid-template-columns:repeat(auto-fit,minmax(245px,1fr))}
+small,.sub{font-size:13px;opacity:.8}label{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;font-weight:bold}strong{display:block;font:32px Georgia;margin:6px 0}a{color:inherit}img,.empty{width:100%;height:210px;object-fit:cover;border-radius:11px}.empty{background:var(--soft);display:grid;place-items:center}figure{margin:0 0 12px}figcaption{font-size:11px;overflow-wrap:anywhere}
+.hero{background:#164f42;color:white;padding:0;border:0;align-items:center}.hero div{padding:30px}.hero figure{margin:0}.hero img{height:245px;display:block;border-radius:0}.hero button{background:#dcf3b6;color:#153d32}.hero figcaption{padding:3px 8px}
+textarea,pre,code{width:100%;word-break:break-all;white-space:pre-wrap;font:14px/1.6 monospace}textarea{height:135px}table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:8px;text-align:left;border-bottom:1px solid var(--line)}th,.pill{background:var(--soft)}.pill{padding:5px 10px;border-radius:8px;display:inline-block}
+.bar{background:var(--soft);border-radius:4px;overflow:hidden;margin:4px 0 12px}.bar i{display:block;height:10px;background:#49a67a}.bar:hover i{background:#dca346}
+progress{width:100%;accent-color:#198160}.hit{background:#cde9d8;color:#104532}.miss{background:#ffbba8;color:#692308}.gap{background:#f8dc86;color:#583b02}summary{cursor:pointer}details{margin:10px 0}
+@media(max-width:800px){aside{position:static;width:auto;padding:10px}.logo{margin:6px}aside button{width:auto;padding:7px}main{margin:0;padding:15px}.pair{grid-template-columns:1fr}h1{font-size:30px}}
+
+.status-Uncertain{background:#ffe7ac;color:#673b00}
+.status-Unknown{background:#ffded5;color:#852b16}
+.status-Identified{background:#caefda;color:#11472c}
+.rank{display:grid;grid-template-columns:34px minmax(0,1fr) 110px;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.rank .bar{margin:5px 0}.rank b{text-align:right;font-variant-numeric:tabular-nums}
+.rank .bar i{height:7px}.rank:first-of-type .bar i{background:#197353}
+.split{display:flex;height:17px;border-radius:6px;overflow:hidden;margin:10px 0}
+.split i{display:block}.metric{font-variant-numeric:tabular-nums}
+.card strong{font-variant-numeric:lining-nums tabular-nums}
+section h2{line-height:1.2}
+@media(max-width:600px){.rank{grid-template-columns:22px 1fr 78px;gap:6px;font-size:13px}.card{padding:12px}section{padding:14px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.gallery{grid-template-columns:1fr}strong{font-size:25px}}
+</style>
+<aside><div class="logo">BioFinder</div><nav></nav><hr><button onclick="document.body.classList.toggle('dark')">Switch theme</button><p><small>Local workspace · COI<br>Bird barcode collection</small></p></aside>
+<main><div class="row" style="justify-content:space-between"><label>Avian genetics &nbsp; / &nbsp; Project 10</label><select id="mode"><option value="demo">Demo</option><option value="full">Full</option></select></div><h1 id="title"></h1><div id="view">Reading collection…</div></main>
+<script>
+const $=s=>document.querySelector(s), v=$('#view'),mode=$('#mode')
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const pages=['Dashboard','DNA identification','Bird library','Alignment','Experiments','Analysis history','About BioFinder']
+let data,birds,ids,last,raw='',page=0,term='',filter='All',historyList=JSON.parse(localStorage.getItem('bf')||'[]'),busy=false,batch=[]
+async function api(op,x={}){
+ let r=await fetch('/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,demo:mode.value=='demo',...x})})
+ let a=await r.json();if(!r.ok)throw Error(a);return a
+}
+function photo(b){
+ return b.photo?`<figure><img loading="lazy" src="${b.photo}" alt="${esc(b.common)}"><figcaption>${esc(b.credit.author)} · <a href="${b.credit.photo_page}" target="_blank" rel="noreferrer">iNaturalist</a> · ${b.credit.license}</figcaption></figure>`:'<div class="empty">No photograph</div>'
+}
+function stats(map){return '<div class="grid">'+Object.entries(map).map(([k,x])=>`<div class="card"><small>${k}</small><strong>${x}</strong></div>`).join('')+'</div>'}
+function bar(name,x,max=100,unit='%'){return `<div title="${name} · ${x}${unit}">${name} <b style="float:right">${x}${unit}</b><div class="bar"><i style="width:${100*x/max}%"></i></div></div>`}
+function go(i){
+ if(busy)return
+ $('nav').innerHTML=pages.map((p,j)=>`<button class="${i==j?'on':''}" onclick="go(${j})">${p}</button>`).join('')
+ $('#title').textContent=pages[i]
+ ;[dashboard,identify,gallery,alignment,experiments,historyPage,about][i]()
+ window.scrollTo(0,0)
+}
+function dashboard(){
+
+ v.innerHTML=`<section class="pair hero"><div><label>Smithsonian collection</label><h2 style="font-size:34px;margin-top:12px">Which bird matches<br>this barcode?</h2><p>Compare COI sequences and inspect the nearest species side by side.</p><button onclick="go(1);example(false)">Try a sample &nbsp; →</button></div>${photo(birds['JQ173914.1'])}</section>`+
+ stats({'Scientific labels':ids.length,'DNA records':data.lengths.length,'References':ids.length,'Test sequences':data.queries,'Photographs':ids.filter(k=>birds[k].photo).length})+
+ `<section><h2>Sequence length</h2><p>All records · bases per sequence</p><select onchange="hist(this.value)"><option>All records</option><option>References</option><option>Queries</option></select><div id="hist"></div></section>`
+ hist('All records')
+}
+function hist(group){
+ let bins={};data.lengths.forEach((n,i)=>{if(group=='References'&&i>=ids.length||group=='Queries'&&i<ids.length)return
+ let k=Math.floor(n/5)*5;bins[k]=(bins[k]||0)+1})
+ $('#hist').innerHTML=Object.keys(bins).map(k=>bar(k+'–'+Math.min(+k+4,652)+' bp',bins[k],Math.max(...Object.values(bins)), ' records')).join('')
+}
+function identify(){
+ v.innerHTML=`<section><h2>Query DNA</h2><p>Paste A, C, G, T or upload FASTA with one or more unique identifiers.</p><textarea placeholder=">sample_01" oninput="raw=this.value;last=null;batch=[];document.getElementById('results').innerHTML=''">${esc(raw)}</textarea><div class="row"><input type="file" onchange="this.files[0].text().then(fill)"><button class="alt" onclick="example(false)">Example</button><button class="alt" onclick="example(true)">Random test</button><button class="alt" onclick="raw='';last=null;batch=[];identify()">Reset</button><button id="run" onclick="run()">Analyze DNA</button></div><div id="msg" role="status"></div></section><div id="results"></div>`
+ if(last)result(last)
+}
+function fill(x){raw=x;$('textarea').value=x;$('#results').innerHTML='';last=null;batch=[]}
+async function example(random){fill(await api('example',{random}))}
+async function run(){
+ if(busy)return
+ busy=true;mode.disabled=true
+ v.querySelectorAll('button,input,textarea').forEach(x=>x.disabled=true)
+ let msg=$('#msg');batch=[];last=null;$('#results').innerHTML=''
+ try{
+ let items=await api('parse',{raw})
+ for(let [key,q] of items){
+ msg.innerHTML=`<progress max="${items.length}" value="${batch.length}"></progress>Searching query ${batch.length+1} of ${items.length}…`
+ last={key,q,...await api('run',{q}),date:new Date().toLocaleString()}
+ batch.push(last);historyList.unshift(last);historyList.length=Math.min(100,historyList.length)
+ localStorage.setItem('bf',JSON.stringify(historyList))
+ }
+ msg.textContent=batch.length+' completed';result(last)
+ }catch(e){msg.textContent=e.message}
+ finally{busy=false;mode.disabled=false;v.querySelectorAll('button,input,textarea').forEach(x=>x.disabled=false)}
+}
+function ranked(r){
+ return r.top.map((x,i)=>{
+ let b=birds[x.id], delta=(r.top[0].sim-x.sim).toFixed(3)
+ return `<div class="rank"><span>0${i+1}</span><div><i>${esc(b.taxon)}</i>
+ <div class="bar"><i style="width:${x.sim}%"></i></div>
+ <small>${x.id} · ${x.d} edit${x.d===1?'':'s'}</small></div>
+ <b>${x.sim.toFixed(3)}%<br><small>${i?'−'+delta+' pp':'Leader'}</small></b></div>`
+ }).join('')
+}
+function result(r){
+ let first=r.top[0],b=birds[first.id]
+ $('#results').innerHTML=(batch.length>1?`<button onclick="download(batch)">Export full batch</button> <select onchange="last=batch[this.value];result(last)">${batch.map((x,i)=>`<option value="${i}" ${x===r?'selected':''}>${esc(x.key)} · ${x.status}</option>`).join('')}</select>`:'')+
+ `<section class="pair"><div>${photo(b)}</div><div><label>${esc(r.key)} · ${r.count} references · ${r.seconds} s</label><small style="display:block">Nearest reference</small><h2>${esc(b.common||b.taxon)}</h2><p><i>${b.taxon}</i> · ${first.id}</p><span class="pill status-${r.status}">${r.status}</span> &nbsp; ${r.ties} at highest score<p>${r.status=='Unknown'?'Nearest candidate falls below 95%.':r.status=='Uncertain'?'Less than one percentage point separates the leaders.':'Meets both classroom thresholds.'}</p><button onclick="go(3)">Inspect alignment</button></div></section>`+
+ stats({'Similarity':first.sim.toFixed(2)+'%','Edit distance':first.d,'Global score':r.score,'Lead (pp)':r.gap.toFixed(3)})+
+ '<section><h2>Five nearest candidates</h2><p>Similarity measures sequence agreement. It is not a probability.</p>'+ranked(r)+'</section>'
+}
+function gallery(){
+ v.innerHTML=`<div class="row"><input placeholder="Name or accession" value="${esc(term)}" oninput="term=this.value;page=0;cards()"><select id="filter" onchange="filter=this.value;page=0;cards()"><option>All</option><option>With photos</option><option>Without photos</option></select></div><div id="cards"></div>`
+ $('#filter').value=filter;cards()
+}
+function cards(){
+ let list=ids.filter(k=>{let b=birds[k];return (k+' '+b.common+' '+b.taxon).toLowerCase().includes(term.toLowerCase())&&(filter=='All'||!!b.photo==(filter=='With photos'))})
+ $('#cards').innerHTML=`<p>${list.length} labels · Page ${page+1} &nbsp; <button ${page?'':'disabled'} onclick="page--;cards()">Previous</button> <button ${(page+1)*9>=list.length?'disabled':''} onclick="page++;cards()">Next</button></p><div class="grid gallery">`+list.slice(page*9,page*9+9).map(k=>{
+ let b=birds[k];return `<section>${photo(b)}<h3>${esc(b.common||b.taxon)}</h3><i>${b.taxon}</i><p><a href="${b.source}">GenBank · ${k}</a><br>${b.samples} samples · ${b.length} bp</p><details ontoggle="if(this.open)api('ref',{id:'${k}'}).then(s=>this.lastChild.textContent=s)"><summary>View DNA</summary><code></code></details><button onclick="sample('${k}')">Analyze reference</button></section>`
+ }).join('')+'</div>'
+}
+async function sample(id){if(!birds[id].photo)mode.value='full';go(1);fill('>'+id+'\n'+await api('ref',{id}));run()}
+function blocks(r){
+ let out=''
+ for(let i=0;i<r.A.length;i+=55){
+ let a='',b='',c=''
+ for(let j=i;j<Math.min(i+55,r.A.length);j++){
+ let x=r.A[j],y=r.B[j],style=x==y?'hit':x=='-'||y=='-'?'gap':'miss'
+ let tag=z=>'<span class="'+style+'">'+z+'</span>'
+ a+=tag(x);b+=tag(y);c+=tag(style=='hit'?'|':style=='gap'?' ':'×')
+ }
+ out+='Q  '+a+'\n   '+c+'\nR  '+b+'\n\n'
+ }
+ return stats({Matches:r.matches,Mismatches:r.mismatches,Gaps:r.gaps,Score:r.score})+'<pre style="white-space:pre">'+out+'</pre>'
+}
+function alignment(){
+ v.innerHTML=(last?`<section><h2>${esc(last.key)} against ${last.top[0].id}</h2><details><summary>Original query and reference</summary><pre>Q  ${last.q}\nR  ${last.B.replaceAll('-','')}</pre></details>${blocks(last)}</section>`:'<p>Run identification to inspect a bird alignment.</p>')+
+ '<section><h2>Traceback lab</h2><p>Up to 16 bases. Follow green cells from bottom right to the origin.</p><input id="a" value="ACGT"> <input id="b" value="AGT"> <button onclick="matrix()">Recompute</button><div id="matrix"></div></section>';matrix()
+}
+async function matrix(){
+ let el=$('#matrix')
+ try{let r=await api('align',{a:$('#a').value,b:$('#b').value})
+ el.innerHTML=blocks(r)+'<table><tr><th>Q / R</th>'+[...('–'+r.B.replaceAll('-',''))].map(x=>'<th>'+x+'</th>').join('')+'</tr>'+r.matrix.map((row,i)=>'<tr><th>'+('–'+r.A.replaceAll('-',''))[i]+'</th>'+row.map((x,j)=>'<td class="'+(r.path.some(([a,b])=>a==i&&b==j)?'hit':'')+'">'+x+'</td>').join('')+'</tr>').join('')+'</table>'}catch(e){el.textContent=e.message}
+}
+function fullReport(){
+ const all=data.full.groups[0],pct=(a,b)=>(100*a/b).toFixed(2)+'%'
+ return `<section><label>Real data · complete search</label><h2>All ${all.N.toLocaleString('en-US')} queries against ${ids.length.toLocaleString('en-US')} references</h2>
+ <p>Top 1 and Top 5 count the expected label before applying the decision thresholds.</p>`+
+ stats({'Top 1':pct(all.Top1,all.N),'Top 5':pct(all.Top5,all.N),'Accepted':pct(all.Identified,all.N),'Accuracy if accepted':pct(all.Correct,all.Identified)})+
+ data.full.groups.map(g=>`<h3>${g.group} · ${g.N} queries</h3>
+ <div class="split">${['Identified','Uncertain','Unknown'].map((key,i)=>`<i title="${key} · ${g[key]}" style="background:${['#288563','#e9b549','#c66750'][i]};width:${pct(g[key],g.N)}"></i>`).join('')}</div>
+ <p>${g.Identified} identified · ${g.Uncertain} uncertain · ${g.Unknown} unknown</p>
+ <p><small>Top 1   ${g.Top1}/${g.N} (${pct(g.Top1,g.N)}) · Top 5   ${g.Top5}/${g.N} · Accepted errors   ${g.Identified-g.Correct}</small></p>`).join('')+
+ `<details><summary>Definitions and failure cases</summary><p>Duplicate means the query exactly matches any reference. Distinct means it differs from every reference. Unknown means below threshold, even for a represented label. Review Q0163, Q0444 and Q1271 in Full mode. All three passed the thresholds with a different label.</p></details></section>`
+}
+function experiments(){
+ v.innerHTML=fullReport()+'<h2>Controlled tests and timing</h2><p>Seed 10 · 14 synthetic strings. The separate Python timing subset uses 12 queries per group. Rates in %, mean time in ms. Rank accuracy includes abstentions.</p><select onchange="plot(this.value)"><option>Top1</option><option>Top5</option><option>Identified</option><option>Unknown</option><option>Uncertain</option><option>ms</option></select><div id="plots"></div>';plot('Top1')
+}
+function plot(metric){
+ $('#plots').innerHTML=Object.entries(data.tables).map(([k,t])=>'<section><h2>'+(k=='Real samples'?'Timing subset · 24 real queries':k)+'</h2>'+t.filter(x=>x[metric]!='-').map(x=>bar(x.series+' · '+metric,x[metric],metric=='ms'?Math.max(...t.map(x=>x.ms)):100,metric=='ms'?' ms':'%')).join('')+'<table><tr>'+Object.keys(t[0]).map(x=>'<th>'+x+'</th>').join('')+'</tr>'+t.map(x=>'<tr>'+Object.values(x).map(y=>'<td>'+y+'</td>').join('')+'</tr>').join('')+'</table></section>').join('')
+}
+function historyPage(){
+ v.innerHTML='<p>Latest 100 results in this browser</p><button onclick="download()">Export CSV</button> <button class="alt" onclick="localStorage.removeItem(\'bf\');historyList=[];last=null;batch=[];raw=\'\';historyPage()">Clear history</button>'+historyList.map((x,i)=>`<section>${esc(x.key)} · ${x.date} · ${x.count} references · ${x.status}<h3>${birds[x.top[0].id].taxon} · ${x.top[0].sim.toFixed(2)}%</h3><details><summary>View query</summary><code>${x.q}</code></details><button onclick="last=historyList[${i}];raw=last.q;batch=[];go(1)">Review result</button></section>`).join('')
+}
+function download(source=historyList){
+ let lines=['Query,Date,References,Accession,Taxon,Similarity,Distance,Score,Gap,Status,DNA']
+ for(let r of source){
+ let x=r.top[0];lines.push([/^[=+@-]/.test(r.key)?"'"+r.key:r.key,r.date,r.count,x.id,birds[x.id].taxon,x.sim,x.d,r.score,r.gap,r.status,r.q].map(z=>'"'+String(z).replaceAll('"','""')+'"').join(','))}
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv'}));a.download='BioFinder.csv';a.click()
+}
+function about(){
+ v.innerHTML=`<section><h2>Interpreting a barcode</h2><p>We compare a mitochondrial COI region to labelled bird sequences. Shared sequences, missing relatives and sequencing errors can hide species boundaries. Only DNA contributes to ranking.</p><p>Myers bit vectors compute Levenshtein distance d. Similarity = 100 × (1 − d / longer length). Needleman–Wunsch traces the leader with unit edit costs. Equal scores use accession order. Below 95% returns Unknown. A lead below 1 point otherwise returns Uncertain.</p><h3>Sources</h3><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3234427/">Smithsonian study</a> · GenBank JQ173884–JQ176686. Illustrations from iNaturalist. See birds/credits.csv for full terms. Source links require internet.<h3>Team work plan</h3>Barcode design and evaluation · Alignment · Distance and ranking · Reporting · Testing and integration. Record individual evidence in Team Responsibilities.docx.</section>`
+}
+mode.onchange=()=>{
+ if($('#results')){last=null;batch=[];$('#results').innerHTML='';$('#msg').textContent='Mode changed. Analyze again to refresh results.'}
+}
+api('init').then(x=>{data=x;birds=x.birds;ids=Object.keys(birds);mode.options[0].text='Demo · '+x.demo+' references';mode.options[1].text='Full · '+ids.length+' references';go(0)}).catch(e=>{v.textContent='Cannot load the dataset. Check the server window and results folder. '+e.message})
+</script></html>
